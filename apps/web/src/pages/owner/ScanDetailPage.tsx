@@ -17,7 +17,10 @@ import {
   AlertTriangle,
   MessageSquareText,
   Loader2,
-  Stethoscope
+  Stethoscope,
+  FileText,
+  Download,
+  Compass
 } from 'lucide-react';
 import { formatDateTime } from '../../lib/utils';
 
@@ -85,6 +88,20 @@ export function ScanDetailPage() {
               Scan Analysis: {scan.bodyPart || 'Skin Lesion'}
             </h1>
             <Badge variant="outline">{scan.status}</Badge>
+            {scan.screeningReport && (
+              <Badge
+                variant={
+                  scan.screeningReport.priorityLevel === 'URGENT_REVIEW'
+                    ? 'destructive'
+                    : scan.screeningReport.priorityLevel === 'HIGH' || scan.screeningReport.priorityLevel === 'MODERATE'
+                      ? 'warning'
+                      : 'success'
+                }
+                className="text-xs font-bold uppercase"
+              >
+                {scan.screeningReport.priorityLevel.replace('_', ' ')}
+              </Badge>
+            )}
           </div>
           <p className="text-xs text-muted-foreground mt-1">
             Animal: <span className="font-semibold text-foreground">{scan.animal?.name}</span> &bull; Captured:{' '}
@@ -92,11 +109,18 @@ export function ScanDetailPage() {
           </p>
         </div>
 
-        <Link to={`/consultations`}>
-          <Button variant="primary" size="sm" className="gap-2 bg-emerald-600 hover:bg-emerald-700">
-            <MessageSquareText className="h-4 w-4" /> Request Veterinary Review
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link to={`/scans/${scan.id}/report`}>
+            <Button variant="outline" size="sm" className="gap-2 text-xs font-semibold">
+              <FileText className="h-4 w-4 text-emerald-600" /> View Screening Report
+            </Button>
+          </Link>
+          <Link to={`/find-a-vet?animalId=${scan.animalId}&scanId=${scan.id}`}>
+            <Button variant="primary" size="sm" className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold">
+              <Compass className="h-4 w-4" /> Find Nearby Care
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Mandatory Clinical Safety Disclaimer Banner */}
@@ -299,24 +323,42 @@ export function ScanDetailPage() {
           {/* Action to Request Veterinary Review Linked to this Scan */}
           <Card className="border border-primary/20 bg-primary/5">
             <CardContent className="p-4 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-                <Stethoscope className="h-4 w-4" />
-                <span>Veterinary Clinical Review</span>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                  <Stethoscope className="h-4 w-4" />
+                  <span>Veterinary Clinical Care</span>
+                </div>
+                <Link
+                  to={`/scans/${scan.id}/report`}
+                  className="text-xs text-emerald-600 font-semibold hover:underline flex items-center gap-1"
+                >
+                  <FileText className="h-3.5 w-3.5" /> Full Report
+                </Link>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Connect directly with a verified veterinarian to review this scan, evaluate clinical symptoms, and receive official diagnosis & treatment notes.
+                Discover nearby registered veterinarians ranked by distance and specialization to review this screening report.
               </p>
-              <Button
-                className="w-full gap-2 font-medium"
-                onClick={() =>
-                  navigate(
-                    `/consultations?animalId=${scan.animalId}&scanId=${scan.id}`
-                  )
-                }
-              >
-                <Stethoscope className="h-4 w-4" />
-                Request Consultation for this Scan
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs font-semibold"
+                  onClick={() => api.scans.downloadPdfReport(scan.id)}
+                >
+                  <Download className="h-3.5 w-3.5" /> PDF Report
+                </Button>
+                <Button
+                  size="sm"
+                  className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+                  onClick={() =>
+                    navigate(
+                      `/find-a-vet?animalId=${scan.animalId}&scanId=${scan.id}`
+                    )
+                  }
+                >
+                  <Compass className="h-3.5 w-3.5" /> Find a Vet
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>

@@ -17,7 +17,11 @@ import {
   VetVerificationStatus,
   ModelStatus,
   MedicationStatus,
-  ConsultationStatus
+  ConsultationStatus,
+  ScreeningPriority,
+  ScreeningReport,
+  NearbyClinic,
+  RankedVeterinarian
 } from '@vetvision/shared-types';
 
 export class ApiError extends Error {
@@ -187,15 +191,36 @@ export const api = {
     listForAnimal: (animalId: string) =>
       request<{ scans: Scan[] }>('/api/v1/animals/' + animalId + '/scans'),
     listRecent: () => request<{ scans: Scan[] }>('/api/v1/scans/recent'),
-    getById: (id: string) => request<{ scan: Scan }>('/api/v1/scans/' + id)
+    getById: (id: string) => request<{ scan: Scan }>('/api/v1/scans/' + id),
+    getReport: (scanId: string) => request<{ report: ScreeningReport }>('/api/v1/scans/' + scanId + '/report'),
+    downloadPdfReport: async (scanId: string, filename?: string) => {
+      const response = await fetch('/api/v1/scans/' + scanId + '/report/pdf', {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new ApiError('Failed to download PDF report', 'DOWNLOAD_FAILED');
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `VetVision-Screening-Report-${scanId.slice(0, 8)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    }
   },
 
   // --- Consultations ---
   consultations: {
-    list: (status?: ConsultationStatus) =>
-      request<{ consultations: Consultation[] }>(
-        `/api/v1/consultations${status ? `?status=${status}` : ''}`
-      ),
+    list: (status?: ConsultationStatus, priority?: ScreeningPriority) => {
+      const params = new URLSearchParams();
+      if (status) params.append('status', status);
+      if (priority) params.append('priority', priority);
+      const qs = params.toString();
+      return request<{ consultations: Consultation[] }>(`/api/v1/consultations${qs ? '?' + qs : ''}`);
+    },
     getById: (id: string) =>
       request<{ consultation: Consultation }>('/api/v1/consultations/' + id),
     request: (payload: {
@@ -204,6 +229,7 @@ export const api = {
       subject: string;
       description: string;
       veterinarianId?: string | null;
+      priority?: ScreeningPriority;
       scheduledAt?: Date | string | null;
     }) =>
       request<{ consultation: Consultation }>('/api/v1/consultations', {
@@ -271,9 +297,51 @@ export const api = {
       )
   },
 
-  // --- Veterinarians ---
+  // --- Veterinarians & Discovery ---
   veterinarians: {
-    listVerified: () => request<{ veterinarians: VeterinarianProfile[] }>('/api/v1/veterinarians')
+    listVerified: () => request<{ veterinarians: VeterinarianProfile[] }>('/api/v1/veterinarians'),
+    match: (params: {
+      latitude: number;
+      longitude: number;
+      radiusKm?: number;
+      specialization?: string;
+      animalId?: string;
+      includeDemo?: boolean;
+    }) => {
+      const q = new URLSearchParams();
+      q.append('latitude', params.latitude.toString());
+      q.append('longitude', params.longitude.toString());
+      if (params.radiusKm) q.append('radiusKm', params.radiusKm.toString());
+      if (params.specialization) q.append('specialization', params.specialization);
+      if (params.animalId) q.append('animalId', params.animalId);
+      if (params.includeDemo !== undefined) q.append('includeDemo', String(params.includeDemo));
+      return request<{ veterinarians: RankedVeterinarian[] }>(`/api/v1/veterinarians/match?${q.toString()}`);
+    },
+    nearbyClinics: (params: { latitude: number; longitude: number; radiusMeters?: number }) => {
+      const q = new URLSearchParams();
+      q.append('latitude', params.latitude.toString());
+      q.append('longitude', params.longitude.toString());
+      if (params.radiusMeters) q.append('radiusMeters', params.radiusMeters.toString());
+      return request<{ clinics: NearbyClinic[]; source: string }>(`/api/v1/veterinarians/nearby-clinics?${q.toString()}`);
+    },
+    updateProfile: (payload: {
+      licenseNumber?: string;
+      specialization?: string;
+      experienceYears?: number;
+      clinicName?: string | null;
+      clinicAddress?: string | null;
+      bio?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+      serviceRadiusKm?: number;
+      isAvailable?: boolean;
+      acceptingConsultations?: boolean;
+      phone?: string | null;
+    }) =>
+      request<{ veterinarian: VeterinarianProfile }>('/api/v1/veterinarians/profile', {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      })
   },
 
   // --- Admin ---

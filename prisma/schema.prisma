@@ -107,6 +107,13 @@ enum ConsultationStatus {
   CANCELLED
 }
 
+enum ScreeningPriority {
+  ROUTINE
+  MODERATE
+  HIGH
+  URGENT_REVIEW
+}
+
 // ------------------------------------------------------------------------------
 // Models
 // ------------------------------------------------------------------------------
@@ -163,21 +170,30 @@ model PendingRegistration {
 }
 
 model VeterinarianProfile {
-  id                 String                @id @default(uuid())
-  userId             String                @unique @map("user_id")
-  licenseNumber      String                @map("license_number")
-  specialization     String                @default("General Practice")
-  experienceYears    Int                   @default(0) @map("experience_years")
-  clinicName         String?               @map("clinic_name")
-  bio                String?
-  verificationStatus VetVerificationStatus @default(PENDING) @map("verification_status")
-  createdAt          DateTime              @default(now()) @map("created_at")
+  id                     String                @id @default(uuid())
+  userId                 String                @unique @map("user_id")
+  licenseNumber          String                @map("license_number")
+  specialization         String                @default("General Practice")
+  experienceYears        Int                   @default(0) @map("experience_years")
+  clinicName             String?               @map("clinic_name")
+  clinicAddress          String?               @map("clinic_address")
+  bio                    String?
+  latitude               Float?
+  longitude              Float?
+  serviceRadiusKm        Float                 @default(50.0) @map("service_radius_km")
+  isAvailable            Boolean               @default(true) @map("is_available")
+  acceptingConsultations Boolean               @default(true) @map("accepting_consultations")
+  verificationStatus     VetVerificationStatus @default(PENDING) @map("verification_status")
+  isDemo                 Boolean               @default(false) @map("is_demo")
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime              @default(now()) @updatedAt @map("updated_at")
 
   // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([verificationStatus])
+  @@index([isDemo])
   @@map("veterinarian_profiles")
 }
 
@@ -236,13 +252,14 @@ model Animal {
   updatedAt            DateTime      @updatedAt @map("updated_at")
 
   // Relations
-  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  profileImage  FileAsset?     @relation("AnimalProfileImage", fields: [profileImageId], references: [id], onDelete: SetNull)
-  healthRecords HealthRecord[]
-  vaccinations  Vaccination[]
-  medications   Medication[]
-  scans         Scan[]
-  consultations Consultation[]
+  owner            User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  profileImage     FileAsset?        @relation("AnimalProfileImage", fields: [profileImageId], references: [id], onDelete: SetNull)
+  healthRecords    HealthRecord[]
+  vaccinations     Vaccination[]
+  medications      Medication[]
+  scans            Scan[]
+  consultations    Consultation[]
+  screeningReports ScreeningReport[]
 
   @@index([ownerId])
   @@index([species])
@@ -323,17 +340,19 @@ model Scan {
   bodyPart         String?    @map("body_part")
   captureTimestamp DateTime   @default(now()) @map("capture_timestamp")
   status           ScanStatus @default(UPLOADED)
+  ownerSymptoms    Json?      @map("owner_symptoms")
   modelVersionId   String?    @map("model_version_id")
   createdAt        DateTime   @default(now()) @map("created_at")
   completedAt      DateTime?  @map("completed_at")
 
   // Relations
-  animal       Animal        @relation(fields: [animalId], references: [id], onDelete: Cascade)
-  uploader     User          @relation("ScanUploader", fields: [uploadedBy], references: [id], onDelete: Cascade)
-  fileAsset    FileAsset     @relation(fields: [fileAssetId], references: [id], onDelete: Cascade)
-  modelVersion ModelVersion? @relation(fields: [modelVersionId], references: [id], onDelete: SetNull)
-  prediction   Prediction?
-  consultations Consultation[]
+  animal          Animal           @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  uploader        User             @relation("ScanUploader", fields: [uploadedBy], references: [id], onDelete: Cascade)
+  fileAsset       FileAsset        @relation(fields: [fileAssetId], references: [id], onDelete: Cascade)
+  modelVersion    ModelVersion?    @relation(fields: [modelVersionId], references: [id], onDelete: SetNull)
+  prediction      Prediction?
+  consultations   Consultation[]
+  screeningReport ScreeningReport?
 
   @@index([animalId])
   @@index([uploadedBy])
@@ -403,6 +422,7 @@ model Consultation {
   subject        String
   description    String
   status         ConsultationStatus @default(REQUESTED)
+  priority       ScreeningPriority  @default(ROUTINE)
   scheduledAt    DateTime?          @map("scheduled_at")
   startedAt      DateTime?          @map("started_at")
   completedAt    DateTime?          @map("completed_at")
@@ -490,4 +510,31 @@ model AuditLog {
   @@index([resourceType])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model ScreeningReport {
+  id                   String            @id @default(uuid())
+  reportNumber         String            @unique @map("report_number")
+  scanId               String            @unique @map("scan_id")
+  animalId             String            @map("animal_id")
+  priorityLevel        ScreeningPriority @map("priority_level")
+  priorityScore        Int               @default(0) @map("priority_score")
+  priorityReasons      Json              @map("priority_reasons")
+  ownerSymptoms        Json?             @map("owner_symptoms")
+  summary              String
+  recommendedAction    String            @map("recommended_action")
+  clinicalDisclaimer   String            @map("clinical_disclaimer")
+  historicalComparison Json?             @map("historical_comparison")
+  createdAt            DateTime          @default(now()) @map("created_at")
+  updatedAt            DateTime          @default(now()) @updatedAt @map("updated_at")
+
+  // Relations
+  scan   Scan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Cascade)
+
+  @@index([scanId])
+  @@index([animalId])
+  @@index([priorityLevel])
+  @@index([createdAt])
+  @@map("screening_reports")
 }

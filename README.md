@@ -1,24 +1,39 @@
 # VetVision AI
 
-> AI-assisted veterinary health platform supporting animal profiles, cattle/pet health records, longitudinal tracking, Lumpy Skin Disease (LSD) screening, and veterinary consultations.
+> Full-stack AI-assisted veterinary clinical platform combining deep learning cutaneous lesion screening (EfficientNet-B0 / ONNX Runtime), rule-based clinical priority triage, automated PDF screening reports, geospatial veterinarian discovery, and role-based veterinary tele-consultation workflows.
+
+---
+
+## Core Architecture & Engineering Highlights
+
+- **Monorepo Architecture (TypeScript + Python)**: npm workspaces sharing strict contracts across `@vetvision/config`, `@vetvision/shared-types`, `@vetvision/validation` (Zod), `@vetvision/api` (Express + Prisma + PostgreSQL), `@vetvision/web` (React 18 + Vite + Tailwind + React Query), and `services/ai` (FastAPI + ONNX Runtime).
+- **Decoupled Deep Learning Inference Microservice**:
+  - 3-class Lumpy Skin Disease (LSD) lesion classification (`NORMAL`, `MILD`, `SEVERE`) powered by fine-tuned **EfficientNet-B0** exported to **ONNX** (`services/ai/models/efficientnetb0_lsd_v1.onnx`).
+  - Leakage-controlled dataset pipeline (perceptual/hash deduplication, stratified split) achieving **90.54% test accuracy**, **0.9151 macro ROC-AUC**, and **0.8335 macro F1** (`n = 148` hold-out test set), with Grad-CAM visual explainability (`services/ai/research/explainability.py`).
+  - Fail-safe AI safety contract: reports `MODEL_UNAVAILABLE` if weights/service are offline and flags `LOW_CONFIDENCE` when softmax confidence falls below the threshold (`0.65`) rather than fabricating predictions.
+- **Rule-Based Priority Triage & PDF Screening Reports**:
+  - Explainable clinical triage engine (`PRIORITY ASSESSMENT`: `ROUTINE`, `MODERATE`, `HIGH`, `URGENT_REVIEW`) combining visual classification probabilities, longitudinal scan history, and owner-reported systemic symptoms.
+  - **Clinical Safety Guardrail**: systemic warning signs (e.g., `inability_to_stand`, `severe_weakness`, `rapid_deterioration`) force `URGENT_REVIEW` even if the visual skin scan predicts `NORMAL`.
+  - Server-side binary PDF report generation via `pdfkit` (`GET /api/v1/scans/:id/report/pdf`) with 3-class probability bars, embedded scan photograph, rationale bullets, and disclaimer.
+- **Geospatial Discovery & Veterinarian Matching**:
+  - **Find a Vet** workflow integrating Google Maps JavaScript API & Places API (New) with browser geolocation and radius filtering (`15 km` – `100 km`).
+  - Strict separation between public Google Places clinics and registered VetVision practitioners, ranked via **Haversine distance**, verification status, availability, and specialization matching.
+- **Clinical Consultation State Machine & Security**:
+  - Argon2id password hashing, HTTP-only cookie sessions, Zod input validation, magic-byte file upload verification + SHA-256 checksums, and RBAC (`OWNER`, `VETERINARIAN`, `ADMIN`).
+  - Enforced consultation lifecycle (`REQUESTED -> ACCEPTED -> SCHEDULED -> IN_PROGRESS -> COMPLETED`) with immutable finalized clinical notes.
 
 ---
 
 ## 1. Prerequisites
 
-Before setting up VetVision AI, verify that the following dependencies are installed on your workstation:
-
 - **Node.js**: `v20.0.0` or higher
 - **npm**: `v10.0.0` or higher
-- **Python**: `3.10` - `3.12` (with `pip` and `venv`)
-- **Docker & Docker Compose**: (optional for local standalone, required for containerized deployment)
-- **PostgreSQL**: `v15` or `v16` (if running database locally outside Docker)
+- **Python**: `3.10` – `3.12` (with `pip` and `venv`)
+- **PostgreSQL**: `v15` or `v16` (Docker Compose or embedded local Postgres via `npm run db:local`)
 
 ---
 
 ## 2. Installation
-
-Clone the repository and install the workspace dependencies:
 
 ```bash
 # Clone the repository
@@ -32,13 +47,10 @@ npm install
 cd services/ai
 python -m venv .venv
 
-# Activate virtual environment
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# Linux / macOS:
-# source .venv/bin/activate
+# Activate virtual environment:
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Linux / macOS:      source .venv/bin/activate
 
-# Install AI dependencies
 pip install -r requirements.txt
 cd ../..
 ```
@@ -47,220 +59,97 @@ cd ../..
 
 ## 3. Environment Setup
 
-Copy `.env.example` to `.env` in the root of the project:
+Copy `.env.example` to `.env` in the root directory (and `apps/api/.env` if running API independently):
 
 ```bash
 cp .env.example .env
 ```
 
-Review and adjust the configuration parameters:
-
+Optional Google Maps configuration for live map tiles and Google Places discovery:
 ```ini
-# Application Port and Mode
-PORT=4000
-NODE_ENV=development
-APPLICATION_URL=http://localhost:5173
-
-# Database Connection
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/vetvision?schema=public"
-
-# Session Secret (random 64+ char string)
-SESSION_SECRET="your-super-secret-development-session-key-min-64-characters-long"
-COOKIE_SECURE=false
-
-# Allowed CORS Origins
-CORS_ORIGINS="http://localhost:5173,http://localhost:3000"
-
-# Storage Configuration (local or s3)
-STORAGE_PROVIDER=local
-STORAGE_LOCAL_DIR=./data/storage
-
-# Internal AI Service Configuration
-AI_SERVICE_URL=http://localhost:8000
-AI_SERVICE_INTERNAL_SECRET="internal-vetvision-ai-service-shared-secret-key"
-
-# Email OTP Service Configuration (MSG91)
-# Fail-closed: Must be set in production to enable account registration
-MSG91_AUTH_KEY="your-msg91-auth-key"
-MSG91_EMAIL_TEMPLATE_ID="your-msg91-email-otp-template-id"
-MSG91_OTP_API_URL="https://control.msg91.com/api/v5/otp"
-OTP_EXPIRY_MINUTES=10
-OTP_RESEND_COOLDOWN_SECONDS=60
-OTP_MAX_ATTEMPTS=5
+GOOGLE_MAPS_API_KEY=your_server_places_api_key_here
+VITE_GOOGLE_MAPS_API_KEY=your_browser_maps_js_api_key_here
 ```
+> If Google Maps keys are omitted, the application automatically activates an interactive vector proximity canvas and sample clinic fallback for local development.
 
 ---
 
-## 4. Database Setup
-
-Ensure PostgreSQL is running locally or start the PostgreSQL container:
+## 4. Database Setup & Seeding
 
 ```bash
-# Start PostgreSQL via Docker Compose
+# Start PostgreSQL (Docker or local embedded daemon)
 docker compose up -d postgres
-```
+# OR: npm run db:local
 
-Verify the database connection:
-
-```bash
-npx prisma db push --preview-feature
-```
-
----
-
-## 5. Migrations
-
-Apply database schema changes:
-
-```bash
-# Generate Prisma Client
+# Push schema & generate Prisma client
+npx prisma db push
 npm run db:generate
 
-# In development mode, create and apply migrations
-npx prisma migrate dev --name init
-
-# Or in production/CI:
-# npx prisma migrate deploy
-```
-
----
-
-## 6. Seed Data
-
-To populate the development database with realistic clinical data (Users, Animals, Health Records, Vaccinations, Medications, Scans, and Consultations):
-
-```bash
+# Populate development seed data
 npm run db:seed
 ```
 
-### Seed Accounts (Development Only):
+### Development Seed Accounts
 
 | Role | Email | Password |
 | :--- | :--- | :--- |
-| **Owner** | `farmer.john@example.com` | `Password123` |
-| **Veterinarian** | `dr.sarah@vetvision.ai` | `Password123` |
-| **Administrator** | `admin@vetvision.ai` | `AdminPassword123` |
+| **Owner** | `owner@vetvision.ai` | `DevOwner123!` |
+| **Veterinarian** | `vet@vetvision.ai` | `DevVet123!` |
+| **Administrator** | `admin@vetvision.ai` | `DevAdmin123!` |
 
-> ⚠️ **Notice**: These credentials are strictly intended for local development and testing. Do not use them in production.
+> Development credentials are intended strictly for local testing.
 
 ---
 
-## 7. Development Commands
-
-Run applications simultaneously or individually:
+## 5. Running the Platform
 
 ```bash
-# Start API & Web frontend concurrently
+# Start Node API (http://localhost:4000) & React Web App (http://localhost:5173)
 npm run dev
 
-# Or run services individually:
-npm run dev:api    # Starts Node Express API on http://localhost:4000
-npm run dev:web    # Starts React Vite Frontend on http://localhost:5173
-
-# Start Python FastAPI AI service:
+# Start Python FastAPI AI Inference Service (http://localhost:8000)
 cd services/ai
-.venv\Scripts\python -m uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload
+.venv\Scripts\python main.py
 ```
 
 ---
 
-## 8. Testing
-
-VetVision AI maintains comprehensive test suites spanning backend logic, storage security, AI fallback resilience, RBAC, input validation, and E2E user workflows:
+## 6. Testing & Verification
 
 ```bash
-# Run all Vitest suites (backend unit, RBAC, storage, validation, integration, E2E)
+# Run backend Vitest suites (RBAC, validation, storage, priority engine, Haversine matching, PDF export, lifecycle)
 npm test
 
-# Run AI service pytest suite
+# Run AI service Pytest suite (ONNX deployment, preprocessing, inference contracts, dataset splitting)
 npm run test:ai
 
-# Run type-checking across all workspaces
+# Typecheck all TypeScript workspaces
 npm run typecheck
 
-# Run linter
-npm run lint
-```
-
----
-
-## 9. Production Build
-
-Build all workspace packages and frontend assets for production:
-
-```bash
+# Build all workspaces and Vite production bundle
 npm run build
 ```
 
-This compiles:
-- `@vetvision/shared-types`
-- `@vetvision/validation`
-- `@vetvision/config`
-- `@vetvision/api` (TypeScript to `dist/`)
-- `@vetvision/web` (Vite production bundle to `dist/`)
-
 ---
 
-## 10. Docker Usage
-
-Run the entire platform (PostgreSQL, Node API, Python AI Service, and Web Frontend) with Docker Compose:
+## 7. Docker Compose
 
 ```bash
-# Build and start all containers in background
 docker compose up -d --build
-
-# View container logs
-docker compose logs -f
-
-# Stop containers
-docker compose down
 ```
 
-### Port Mappings:
-- **Web App**: `http://localhost:5173`
+- **Web App**: `http://localhost:80`
 - **Node REST API**: `http://localhost:4000`
 - **PostgreSQL**: `localhost:5432`
-- **AI Service**: internal network only (reachable by API at `http://ai:8000`)
-
----
-
-## 11. AI Model Configuration
-
-VetVision AI supports both PyTorch (`.pt`, `.pth`) and ONNX (`.onnx`) model formats for Lumpy Skin Disease (LSD) screening.
-
-### Critical Safety Principle:
-VetVision AI **never fabricates predictions**. If no model artifact is provided, the platform reports `MODEL_UNAVAILABLE` rather than hallucinating diagnoses. All non-AI features (health records, animal profiles, consultations, medications) remain 100% operational.
-
-### Configuring a Model:
-1. Place your model weights in `services/ai/weights/lsd_model.onnx`.
-2. Configure the environment variables in `services/ai/.env` or `.env`:
-   ```ini
-   MODEL_ARTIFACT_PATH=./weights/lsd_model.onnx
-   MODEL_FRAMEWORK=ONNX
-   MODEL_NAME=VetVision-LSD-ResNet50
-   MODEL_VERSION=1.0.0
-   ```
-3. Restart the AI service.
-
----
-
-## 12. Deployment Notes
-
-- **Reverse Proxy**: Place an NGINX or Cloudflare ingress in front of the application to terminate TLS and forward requests.
-- **Object Storage**: For AWS S3, Cloudflare R2, or MinIO, configure `STORAGE_PROVIDER=s3` and specify your credentials in production environment secrets.
-- **Database Scaling**: Enable connection pooling (e.g., PgBouncer or Supabase / AWS RDS Proxy) for high concurrency.
-- **Zero-Downtime Updates**: Use rolling updates for container workloads. Health check probes are located at `/api/v1/health` and `/internal/v1/health`.
-
-For full deployment documentation, see [docs/deployment.md](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/deployment.md).
+- **AI Service**: Internal network at `http://ai:8000`
 
 ---
 
 ## Documentation Index
 
-- [Architecture Specification](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/architecture.md)
-- [API Documentation](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/api.md)
-- [Database Schema & Models](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/database.md)
-- [AI Research & Inference Pipeline](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/ai-pipeline.md)
-- [Security Posture & Compliance](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/security.md)
-- [Deployment & Operations](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/deployment.md)
-- [Implementation Plan & Milestones](file:///c:/Users/Ashutosh%20Verma/OneDrive/Desktop/VET%20VISION%20AI/docs/implementation-plan.md)
+- [Architecture Specification](docs/architecture.md)
+- [API Documentation](docs/api.md)
+- [Database Schema & Models](docs/database.md)
+- [AI Research & Inference Pipeline](docs/ai-pipeline.md)
+- [Security Posture & Compliance](docs/security.md)
+- [Deployment & Operations](docs/deployment.md)

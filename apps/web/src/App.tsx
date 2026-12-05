@@ -22,6 +22,8 @@ import { AnimalsListPage } from './pages/owner/AnimalsListPage';
 import { AnimalDetailPage } from './pages/owner/AnimalDetailPage';
 import { NewScanPage } from './pages/owner/NewScanPage';
 import { ScanDetailPage } from './pages/owner/ScanDetailPage';
+import { ScreeningReportPage } from './pages/owner/ScreeningReportPage';
+import { FindAVetPage } from './pages/owner/FindAVetPage';
 import { ConsultationsPage } from './pages/owner/ConsultationsPage';
 import { ConsultationDetailPage } from './pages/owner/ConsultationDetailPage';
 import { ProfilePage } from './pages/owner/ProfilePage';
@@ -116,6 +118,22 @@ function RootLayout() {
             element={
               <ProtectedRoute>
                 <ScanDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/scans/:id/report"
+            element={
+              <ProtectedRoute>
+                <ScreeningReportPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/find-a-vet"
+            element={
+              <ProtectedRoute>
+                <FindAVetPage />
               </ProtectedRoute>
             }
           />

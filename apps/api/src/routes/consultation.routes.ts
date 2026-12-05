@@ -9,7 +9,7 @@ import {
   createClinicalNoteSchema,
   updateClinicalNoteSchema
 } from '@vetvision/validation';
-import { ConsultationStatus } from '@vetvision/shared-types';
+import { ConsultationStatus, ScreeningPriority } from '@vetvision/shared-types';
 
 export const consultationRouter = Router();
 
@@ -19,7 +19,8 @@ consultationRouter.use(authenticateSession);
 consultationRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const status = req.query.status as ConsultationStatus | undefined;
-    const consultations = await consultationService.listConsultations(req.user!, status);
+    const priority = req.query.priority as ScreeningPriority | undefined;
+    const consultations = await consultationService.listConsultations(req.user!, status, priority);
     res.status(200).json({ success: true, data: { consultations } });
   } catch (error) {
     next(error);

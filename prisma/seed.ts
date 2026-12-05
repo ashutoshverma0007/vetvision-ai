@@ -1,4 +1,19 @@
-import { PrismaClient, UserRole, VetVerificationStatus, AnimalSpecies, AnimalSex, RecordType, MedicationStatus, ConsultationStatus, ModelFramework, ModelStatus } from '@prisma/client';
+import {
+  PrismaClient,
+  UserRole,
+  VetVerificationStatus,
+  AnimalSpecies,
+  AnimalSex,
+  RecordType,
+  MedicationStatus,
+  ScanStatus,
+  ConsultationStatus,
+  ScreeningPriority,
+  PredictedClass,
+  PredictionStatus,
+  ModelFramework,
+  ModelStatus
+} from '@prisma/client';
 import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
@@ -59,6 +74,13 @@ async function main() {
       specialization: 'Large Animal & Bovine Dermatology',
       experienceYears: 12,
       clinicName: 'Lone Star Veterinary Medical Center',
+      clinicAddress: '1200 Lone Star Pkwy, Austin, TX 78701',
+      latitude: 30.2672,
+      longitude: -97.7431,
+      serviceRadiusKm: 60.0,
+      isAvailable: true,
+      acceptingConsultations: true,
+      isDemo: false,
       bio: 'Board-certified veterinary practitioner specializing in cattle epidemiology and dermatological pathology.',
       verificationStatus: VetVerificationStatus.VERIFIED
     },
@@ -68,10 +90,123 @@ async function main() {
       specialization: 'Large Animal & Bovine Dermatology',
       experienceYears: 12,
       clinicName: 'Lone Star Veterinary Medical Center',
+      clinicAddress: '1200 Lone Star Pkwy, Austin, TX 78701',
+      latitude: 30.2672,
+      longitude: -97.7431,
+      serviceRadiusKm: 60.0,
+      isAvailable: true,
+      acceptingConsultations: true,
+      isDemo: false,
       bio: 'Board-certified veterinary practitioner specializing in cattle epidemiology and dermatological pathology.',
       verificationStatus: VetVerificationStatus.VERIFIED
     }
   });
+
+  // 3b. Upsert Clearly Labelled DEMO Veterinarians (Academic Demonstration)
+  const demoVetsData = [
+    {
+      email: 'demovet1@vetvision.ai',
+      firstName: 'Elena',
+      lastName: 'Rostova (DEMO)',
+      phone: '+1-555-0301',
+      licenseNumber: 'DEMO-ACADEMIC-001',
+      specialization: 'Bovine Dermatology & Cattle Pathology',
+      experienceYears: 8,
+      clinicName: 'Hill Country Demo Veterinary Care [DEMO]',
+      clinicAddress: '450 Ranch Road 620, Austin, TX 78734',
+      latitude: 30.3621,
+      longitude: -97.9254,
+      serviceRadiusKm: 50.0,
+      bio: '[ACADEMIC DEMO RECORD] Sample profile for testing geospatial matching and priority scheduling.'
+    },
+    {
+      email: 'demovet2@vetvision.ai',
+      firstName: 'James',
+      lastName: 'Thornton (DEMO)',
+      phone: '+1-555-0302',
+      licenseNumber: 'DEMO-ACADEMIC-002',
+      specialization: 'Large Animal Epidemic Management',
+      experienceYears: 15,
+      clinicName: 'Thornton Livestock Demo Clinic [DEMO]',
+      clinicAddress: '8900 South Congress Ave, Austin, TX 78745',
+      latitude: 30.1985,
+      longitude: -97.7782,
+      serviceRadiusKm: 75.0,
+      bio: '[ACADEMIC DEMO RECORD] Sample profile for testing geospatial matching and priority scheduling.'
+    },
+    {
+      email: 'demovet3@vetvision.ai',
+      firstName: 'Amara',
+      lastName: 'Okafor (DEMO)',
+      phone: '+1-555-0303',
+      licenseNumber: 'DEMO-ACADEMIC-003',
+      specialization: 'Emergency Herd Triage & Cutaneous Lesions',
+      experienceYears: 6,
+      clinicName: 'Capital Area Demo Animal Care [DEMO]',
+      clinicAddress: '1600 Airport Blvd, Austin, TX 78702',
+      latitude: 30.2789,
+      longitude: -97.7012,
+      serviceRadiusKm: 40.0,
+      bio: '[ACADEMIC DEMO RECORD] Sample profile for testing geospatial matching and priority scheduling.'
+    }
+  ];
+
+  for (const dv of demoVetsData) {
+    const dUser = await prisma.user.upsert({
+      where: { email: dv.email },
+      update: {
+        passwordHash: vetPasswordHash,
+        role: UserRole.VETERINARIAN,
+        firstName: dv.firstName,
+        lastName: dv.lastName,
+        phone: dv.phone
+      },
+      create: {
+        email: dv.email,
+        passwordHash: vetPasswordHash,
+        role: UserRole.VETERINARIAN,
+        firstName: dv.firstName,
+        lastName: dv.lastName,
+        phone: dv.phone,
+        emailVerifiedAt: new Date()
+      }
+    });
+
+    await prisma.veterinarianProfile.upsert({
+      where: { userId: dUser.id },
+      update: {
+        licenseNumber: dv.licenseNumber,
+        specialization: dv.specialization,
+        experienceYears: dv.experienceYears,
+        clinicName: dv.clinicName,
+        clinicAddress: dv.clinicAddress,
+        latitude: dv.latitude,
+        longitude: dv.longitude,
+        serviceRadiusKm: dv.serviceRadiusKm,
+        isAvailable: true,
+        acceptingConsultations: true,
+        isDemo: true,
+        bio: dv.bio,
+        verificationStatus: VetVerificationStatus.VERIFIED
+      },
+      create: {
+        userId: dUser.id,
+        licenseNumber: dv.licenseNumber,
+        specialization: dv.specialization,
+        experienceYears: dv.experienceYears,
+        clinicName: dv.clinicName,
+        clinicAddress: dv.clinicAddress,
+        latitude: dv.latitude,
+        longitude: dv.longitude,
+        serviceRadiusKm: dv.serviceRadiusKm,
+        isAvailable: true,
+        acceptingConsultations: true,
+        isDemo: true,
+        bio: dv.bio,
+        verificationStatus: VetVerificationStatus.VERIFIED
+      }
+    });
+  }
 
   // 4. Upsert Owner User
   const ownerUser = await prisma.user.upsert({
@@ -287,11 +422,171 @@ async function main() {
     }
   });
 
-  // 10. Seed Consultation, Clinical Notes & Messages (Idempotent)
-  const bellaScan = await prisma.scan.findFirst({
-    where: { animalId: bella.id }
+  // 10. Seed Scans, AI Predictions & Intelligent Screening Reports
+  const modelVer = await prisma.modelVersion.findUnique({
+    where: { version: 'lsd-efficientnetb0-v1.0.0' }
   });
 
+  // Bella's Scan (Mild)
+  let bellaAsset = await prisma.fileAsset.findFirst({
+    where: { storageKey: '0fa7f247-a87e-4d18-b28a-c71478ee26b7.jpg' }
+  });
+  if (!bellaAsset) {
+    bellaAsset = await prisma.fileAsset.create({
+      data: {
+        ownerId: ownerUser.id,
+        storageKey: '0fa7f247-a87e-4d18-b28a-c71478ee26b7.jpg',
+        originalFilename: 'bella_lateral_neck_lesion.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 60895,
+        checksum: 'sha256-demo-bella-0fa7f'
+      }
+    });
+  }
+
+  let bellaScan = await prisma.scan.findFirst({
+    where: { animalId: bella.id }
+  });
+  if (!bellaScan) {
+    bellaScan = await prisma.scan.create({
+      data: {
+        animalId: bella.id,
+        uploadedBy: ownerUser.id,
+        fileAssetId: bellaAsset.id,
+        bodyPart: 'Lateral Neck / Shoulder',
+        status: ScanStatus.COMPLETED,
+        modelVersionId: modelVer?.id,
+        completedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        ownerSymptoms: {
+          symptoms: ['mild_swelling'],
+          symptomNotes: 'Three firm circumscribed nodules noticed on left neck, heifer alert and feeding.',
+          durationDays: 3
+        }
+      }
+    });
+
+    await prisma.prediction.create({
+      data: {
+        scanId: bellaScan.id,
+        modelVersionId: modelVer?.id,
+        predictedClass: PredictedClass.MILD,
+        confidence: 0.884,
+        normalProbability: 0.076,
+        mildProbability: 0.884,
+        severeProbability: 0.040,
+        inferenceTimeMs: 42.5,
+        status: PredictionStatus.AVAILABLE
+      }
+    });
+
+    await prisma.screeningReport.create({
+      data: {
+        reportNumber: 'REP-20261104-BEL1',
+        scanId: bellaScan.id,
+        animalId: bella.id,
+        priorityLevel: ScreeningPriority.MODERATE,
+        priorityScore: 35,
+        priorityReasons: [
+          'AI image analysis classified cutaneous patterns as MILD localized eruptions with 88.4% model confidence (+25 pts).',
+          'Localized circumscribed cutaneous nodules on lateral neck (+10 pts).'
+        ],
+        ownerSymptoms: {
+          symptoms: ['mild_swelling'],
+          symptomNotes: 'Three firm circumscribed nodules noticed on left neck, heifer alert and feeding.',
+          durationDays: 3
+        },
+        summary: 'Moderate priority screening. Localized circumscribed nodules detected characteristic of early stage viral dermatitis.',
+        recommendedAction: 'Request a veterinary consultation within 48 to 72 hours. Maintain paddock isolation and monitor daily milk production.',
+        clinicalDisclaimer: 'AI-ASSISTED SCREENING REPORT & TRIAGE NOTICE: This automated screening serves as preliminary clinical decision support and is NOT a veterinary diagnosis.',
+        historicalComparison: {
+          previousScansCount: 0,
+          trend: 'Baseline screening examination'
+        }
+      }
+    });
+  }
+
+  // Apollo's Scan (Severe / Urgent Review)
+  let apolloAsset = await prisma.fileAsset.findFirst({
+    where: { storageKey: '29f2ad48-d219-4b37-ad59-9c120513b6b9.jpg' }
+  });
+  if (!apolloAsset) {
+    apolloAsset = await prisma.fileAsset.create({
+      data: {
+        ownerId: ownerUser.id,
+        storageKey: '29f2ad48-d219-4b37-ad59-9c120513b6b9.jpg',
+        originalFilename: 'apollo_acute_lesion_spread.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 60895,
+        checksum: 'sha256-demo-apollo-29f2a'
+      }
+    });
+  }
+
+  let apolloScan = await prisma.scan.findFirst({
+    where: { animalId: apollo.id }
+  });
+  if (!apolloScan) {
+    apolloScan = await prisma.scan.create({
+      data: {
+        animalId: apollo.id,
+        uploadedBy: ownerUser.id,
+        fileAssetId: apolloAsset.id,
+        bodyPart: 'Torso / Lateral Flank',
+        status: ScanStatus.COMPLETED,
+        modelVersionId: modelVer?.id,
+        completedAt: new Date(Date.now() - 4 * 60 * 60 * 1000),
+        ownerSymptoms: {
+          symptoms: ['inability_to_stand', 'rapid_deterioration', 'high_fever'],
+          symptomNotes: 'Bull became recumbent this morning, multiple ulcerated bleeding nodules across flank.',
+          durationDays: 1
+        }
+      }
+    });
+
+    await prisma.prediction.create({
+      data: {
+        scanId: apolloScan.id,
+        modelVersionId: modelVer?.id,
+        predictedClass: PredictedClass.SEVERE,
+        confidence: 0.941,
+        normalProbability: 0.012,
+        mildProbability: 0.047,
+        severeProbability: 0.941,
+        inferenceTimeMs: 48.1,
+        status: PredictionStatus.AVAILABLE
+      }
+    });
+
+    await prisma.screeningReport.create({
+      data: {
+        reportNumber: 'REP-20261104-APO2',
+        scanId: apolloScan.id,
+        animalId: apollo.id,
+        priorityLevel: ScreeningPriority.URGENT_REVIEW,
+        priorityScore: 95,
+        priorityReasons: [
+          'AI image analysis classified cutaneous patterns as SEVERE with 94.1% model confidence (+45 pts).',
+          'CRITICAL WARNING FLAG: Owner reported systemic sign "inability to stand" (+40 pts).',
+          'Acute rapid progression and pyrexia noted (+10 pts).'
+        ],
+        ownerSymptoms: {
+          symptoms: ['inability_to_stand', 'rapid_deterioration', 'high_fever'],
+          symptomNotes: 'Bull became recumbent this morning, multiple ulcerated bleeding nodules across flank.',
+          durationDays: 1
+        },
+        summary: 'Urgent veterinary triage recommended. Patient exhibits systemic warning signs and widespread acute eruptive lesions.',
+        recommendedAction: 'Contact a licensed veterinarian or emergency veterinary clinic immediately. Maintain sternal recumbency, provide deep bedding, and monitor hydration.',
+        clinicalDisclaimer: 'AI-ASSISTED SCREENING REPORT & TRIAGE NOTICE: Automated clinical decision support tool. Urgent physical examination required.',
+        historicalComparison: {
+          previousScansCount: 0,
+          trend: 'Acute onset evaluation'
+        }
+      }
+    });
+  }
+
+  // 11. Seed Consultations with Priority Levels (Idempotent)
   let consultation = await prisma.consultation.findFirst({
     where: {
       animalId: bella.id,
@@ -309,6 +604,7 @@ async function main() {
         subject: 'Review of neck lesion nodule progression',
         description: 'Noticed three new circumscribed bumps appearing near the left shoulder over the weekend. Seeking clinical review.',
         status: ConsultationStatus.IN_PROGRESS,
+        priority: ScreeningPriority.MODERATE,
         scheduledAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
       }
     });
@@ -343,10 +639,37 @@ async function main() {
         message: 'Hello John, I have received the consultation request and examined the scan. Clinical evaluation has been recorded.'
       }
     });
-  } else if (!consultation.scanId && bellaScan) {
+  } else {
     await prisma.consultation.update({
       where: { id: consultation.id },
-      data: { scanId: bellaScan.id }
+      data: {
+        scanId: bellaScan?.id || consultation.scanId,
+        priority: ScreeningPriority.MODERATE
+      }
+    });
+  }
+
+  // Apollo's Urgent Consultation in Queue
+  let apolloConsultation = await prisma.consultation.findFirst({
+    where: {
+      animalId: apollo.id,
+      ownerId: ownerUser.id,
+      subject: 'URGENT: Breeding bull recumbent with widespread lesions'
+    }
+  });
+  if (!apolloConsultation) {
+    apolloConsultation = await prisma.consultation.create({
+      data: {
+        animalId: apollo.id,
+        scanId: apolloScan?.id || null,
+        ownerId: ownerUser.id,
+        veterinarianId: null, // In intake queue for available vets to claim!
+        subject: 'URGENT: Breeding bull recumbent with widespread lesions',
+        description: 'Apollo went down this morning and is unable to rise. Diffuse ulcerated skin lesions spreading across body. Urgent assistance needed.',
+        status: ConsultationStatus.REQUESTED,
+        priority: ScreeningPriority.URGENT_REVIEW,
+        scheduledAt: null
+      }
     });
   }
 

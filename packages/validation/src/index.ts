@@ -8,6 +8,7 @@ import {
   ScanStatus,
   ConsultationStatus,
   VetVerificationStatus,
+  ScreeningPriority,
   ModelFramework,
   ModelStatus
 } from '@vetvision/shared-types';
@@ -168,7 +169,23 @@ export const updateMedicationSchema = createMedicationSchema.partial();
 export const createScanSchema = z.object({
   bodyPart: z.string().trim().max(100).optional().nullable(),
   captureTimestamp: z.coerce.date().default(() => new Date()),
-  notes: z.string().trim().max(1000).optional().nullable()
+  notes: z.string().trim().max(1000).optional().nullable(),
+  symptoms: z
+    .union([
+      z.array(z.string()),
+      z.string().transform((val) => {
+        try {
+          const parsed = JSON.parse(val);
+          return Array.isArray(parsed) ? parsed : [val];
+        } catch {
+          return val ? [val] : [];
+        }
+      })
+    ])
+    .optional()
+    .nullable(),
+  symptomNotes: z.string().trim().max(2000).optional().nullable(),
+  durationDays: z.coerce.number().min(0).max(365).optional().nullable()
 });
 
 export type CreateScanInput = z.infer<typeof createScanSchema>;
@@ -183,6 +200,7 @@ export const createConsultationSchema = z.object({
   veterinarianId: z.string().uuid().optional().nullable(),
   subject: z.string().trim().min(3, 'Subject must be at least 3 characters').max(200),
   description: z.string().trim().min(3, 'Description must be at least 3 characters').max(5000),
+  priority: z.nativeEnum(ScreeningPriority).optional(),
   scheduledAt: z.coerce.date().optional().nullable()
 });
 
@@ -234,13 +252,41 @@ export const updateVetProfileSchema = z.object({
   specialization: z.string().trim().min(1).max(100).optional(),
   experienceYears: z.number().int().min(0).max(70).optional(),
   clinicName: z.string().trim().max(200).optional().nullable(),
-  bio: z.string().trim().max(2000).optional().nullable()
+  clinicAddress: z.string().trim().max(300).optional().nullable(),
+  bio: z.string().trim().max(2000).optional().nullable(),
+  latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+  serviceRadiusKm: z.coerce.number().positive().max(1000).optional(),
+  isAvailable: z.boolean().optional(),
+  acceptingConsultations: z.boolean().optional(),
+  phone: z.string().trim().max(30).optional().nullable()
 });
 
 export const updateVetVerificationSchema = z.object({
   status: z.nativeEnum(VetVerificationStatus),
   notes: z.string().trim().max(1000).optional()
 });
+
+export const findVetsQuerySchema = z.object({
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180),
+  radiusKm: z.coerce.number().positive().max(1000).default(50),
+  specialization: z.string().trim().optional(),
+  animalId: z.string().uuid().optional(),
+  includeDemo: z
+    .union([z.boolean(), z.string().transform((v) => v === 'true' || v === '1')])
+    .default(true)
+});
+
+export type FindVetsQueryInput = z.infer<typeof findVetsQuerySchema>;
+
+export const nearbyClinicsQuerySchema = z.object({
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180),
+  radiusMeters: z.coerce.number().positive().max(100000).default(50000)
+});
+
+export type NearbyClinicsQueryInput = z.infer<typeof nearbyClinicsQuerySchema>;
 
 // ==============================================================================
 // Model Management Schemas (Admin)

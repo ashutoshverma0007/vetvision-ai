@@ -35,7 +35,9 @@ import {
   Eye,
   EyeOff,
   PlusCircle,
-  Info
+  Info,
+  FileText,
+  Download
 } from 'lucide-react';
 import { formatDateTime, formatDate } from '../../lib/utils';
 
@@ -261,6 +263,26 @@ export function ConsultationDetailPage() {
               >
                 {consultation.status}
               </Badge>
+              {consultation.priority === 'URGENT_REVIEW' && (
+                <Badge variant="destructive" className="bg-red-600 text-white font-bold animate-pulse">
+                  🚨 URGENT REVIEW
+                </Badge>
+              )}
+              {consultation.priority === 'HIGH' && (
+                <Badge variant="destructive" className="bg-orange-600 text-white font-bold">
+                  ⚠️ HIGH PRIORITY
+                </Badge>
+              )}
+              {consultation.priority === 'MODERATE' && (
+                <Badge variant="warning" className="bg-amber-500 text-white font-bold">
+                  ⚡ MODERATE
+                </Badge>
+              )}
+              {consultation.priority === 'ROUTINE' && (
+                <Badge variant="outline" className="border-emerald-600 text-emerald-700 dark:text-emerald-300 font-semibold">
+                  🟢 ROUTINE
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               Patient: <strong className="text-foreground">{consultation.animal?.name}</strong> ({consultation.animal?.species}) &bull;{' '}
@@ -816,6 +838,23 @@ export function ConsultationDetailPage() {
                     <span>
                       AI scan classification is an automated screening aid. Final medical diagnosis and treatment plans are established solely by the attending veterinarian.
                     </span>
+                  </div>
+
+                  <div className="pt-2 flex flex-col gap-2">
+                    <Link to={`/scans/${consultation.scan.id}/report`}>
+                      <Button size="sm" variant="primary" className="w-full text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700">
+                        <FileText className="h-3.5 w-3.5" /> View Health Screening Report
+                      </Button>
+                    </Link>
+                    <a
+                      href={`/api/v1/scans/${consultation.scan.id}/report/pdf`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Button size="sm" variant="outline" className="w-full text-xs gap-1.5">
+                        <Download className="h-3.5 w-3.5" /> Download PDF Report
+                      </Button>
+                    </a>
                   </div>
                 </div>
               </CardContent>

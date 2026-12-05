@@ -52,3 +52,6 @@ services/ai/weights/
 services/ai/research/models/
 *.pth
 .neon
+
+# Ignore local downloaded research PDF duplicates
+Efficient_and_Explainable_*.pdf

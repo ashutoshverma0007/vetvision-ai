@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "@types/pdfkit": "^0.17.7",
     "@vetvision/config": "*",
     "@vetvision/shared-types": "*",
     "@vetvision/validation": "*",
@@ -23,6 +24,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "multer": "^1.4.5-lts.1",
+    "pdfkit": "^0.20.2",
     "zod": "^3.24.1"
   },
   "devDependencies": {

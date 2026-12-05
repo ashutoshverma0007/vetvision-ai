@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
-import { Activity, LogOut, ShieldCheck, Stethoscope, User, Menu, X } from 'lucide-react';
+import { Activity, LogOut, ShieldCheck, Stethoscope, User, Menu, X, MapPin } from 'lucide-react';
 import { UserRole } from '@vetvision/shared-types';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
@@ -53,6 +53,15 @@ export function Navbar() {
           <Link to="/about" className="hover:text-foreground transition-colors">
             Research & About
           </Link>
+          {isAuthenticated && (
+            <Link
+              to="/find-a-vet"
+              className="hover:text-emerald-700 transition-colors flex items-center gap-1.5 text-emerald-600 font-semibold"
+            >
+              <MapPin className="h-4 w-4" />
+              Find a Vet
+            </Link>
+          )}
         </nav>
 
         {/* User / Auth CTA */}
@@ -134,6 +143,16 @@ export function Navbar() {
           >
             Research & About
           </Link>
+          {isAuthenticated && (
+            <Link
+              to="/find-a-vet"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-1.5 text-sm font-semibold py-1 text-emerald-600 hover:text-emerald-700"
+            >
+              <MapPin className="h-4 w-4" />
+              Find a Vet
+            </Link>
+          )}
 
           <div className="pt-3 border-t border-border flex flex-col gap-2">
             {isAuthenticated && user ? (

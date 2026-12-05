@@ -1,6 +1,7 @@
 import { prisma } from '../prisma.js';
 import { storage } from '../storage/index.js';
 import { aiClient } from './ai-client.service.js';
+import { screeningReportService } from './screening-report.service.js';
 import { AuthenticatedUser } from '../middleware/auth.middleware.js';
 import { CreateScanInput } from '@vetvision/validation';
 import { ScanStatus, PredictionStatus, UserRole, PredictedClass } from '@vetvision/shared-types';
@@ -52,6 +53,12 @@ export class ScanService {
     });
 
     // 4. Create Scan record in PROCESSING state
+    const ownerSymptoms = (input.symptoms && input.symptoms.length > 0) || input.symptomNotes || input.durationDays !== undefined ? {
+      symptoms: Array.isArray(input.symptoms) ? input.symptoms : (input.symptoms ? [input.symptoms] : []),
+      symptomNotes: input.symptomNotes || null,
+      durationDays: input.durationDays || null
+    } : null;
+
     const scan = await prisma.scan.create({
       data: {
         animalId,
@@ -59,7 +66,8 @@ export class ScanService {
         fileAssetId: fileAsset.id,
         bodyPart: input.bodyPart || 'Lateral Body / Skin',
         captureTimestamp: input.captureTimestamp || new Date(),
-        status: ScanStatus.PROCESSING
+        status: ScanStatus.PROCESSING,
+        ownerSymptoms: ownerSymptoms ?? undefined
       }
     });
 
@@ -124,12 +132,23 @@ export class ScanService {
           include: { modelVersion: true }
         },
         animal: {
-          select: { id: true, name: true, species: true }
+          select: { id: true, name: true, species: true, breed: true, weight: true, sex: true, identificationNumber: true }
         }
       }
     });
 
-    return updatedScan;
+    // Automatically generate intelligent screening report and explainable priority
+    let report = null;
+    try {
+      report = await screeningReportService.generateReportForScan(updatedScan);
+    } catch (err: any) {
+      logger.warn('Initial screening report generation deferred', { error: err.message });
+    }
+
+    return {
+      ...updatedScan,
+      screeningReport: report
+    };
   }
 
   public async getScanById(scanId: string, user: AuthenticatedUser) {
@@ -140,6 +159,7 @@ export class ScanService {
         prediction: {
           include: { modelVersion: true }
         },
+        screeningReport: true,
         animal: {
           include: {
             owner: {
@@ -185,7 +205,8 @@ export class ScanService {
       where: { animalId },
       include: {
         fileAsset: true,
-        prediction: { include: { modelVersion: true } }
+        prediction: { include: { modelVersion: true } },
+        screeningReport: true
       },
       orderBy: { captureTimestamp: 'desc' }
     });
@@ -199,6 +220,7 @@ export class ScanService {
       include: {
         fileAsset: true,
         prediction: true,
+        screeningReport: true,
         animal: { select: { id: true, name: true, species: true } }
       },
       orderBy: { captureTimestamp: 'desc' },

@@ -17,7 +17,8 @@ import {
   AlertTriangle,
   ArrowRight,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  MapPin
 } from 'lucide-react';
 import { formatDate } from '../../lib/utils';
 
@@ -88,9 +89,14 @@ export function OwnerDashboardPage() {
               <Camera className="h-4 w-4" /> Upload Scan
             </Button>
           </Link>
+          <Link to="/find-a-vet">
+            <Button size="sm" variant="outline" className="gap-1.5">
+              <MapPin className="h-4 w-4 text-emerald-600" /> Find a Vet
+            </Button>
+          </Link>
           <Link to="/consultations">
             <Button size="sm" variant="outline" className="gap-1.5">
-              <MessageSquareText className="h-4 w-4 text-blue-600" /> Consult Vet
+              <MessageSquareText className="h-4 w-4 text-blue-600" /> Consultations
             </Button>
           </Link>
         </div>

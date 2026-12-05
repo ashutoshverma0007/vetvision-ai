@@ -14,9 +14,17 @@ export function NewScanPage() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [bodyPart, setBodyPart] = useState('Lateral Neck / Shoulder');
+  const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
+  const [durationDays, setDurationDays] = useState<string>('2');
   const [notes, setNotes] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const toggleSymptom = (sym: string) => {
+    setSelectedSymptoms((prev) =>
+      prev.includes(sym) ? prev.filter((s) => s !== sym) : [...prev, sym]
+    );
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -40,7 +48,14 @@ export function NewScanPage() {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('bodyPart', bodyPart);
+    if (selectedSymptoms.length > 0) {
+      formData.append('symptoms', JSON.stringify(selectedSymptoms));
+    }
+    if (durationDays) {
+      formData.append('durationDays', durationDays);
+    }
     if (notes) formData.append('notes', notes);
+    if (notes) formData.append('symptomNotes', notes);
 
     try {
       const res = await api.scans.upload(animalId, formData);
@@ -137,6 +152,63 @@ export function NewScanPage() {
                 <option value="Limbs / Extremities">Limbs / Extremities</option>
                 <option value="Other Cutaneous Region">Other Cutaneous Region</option>
               </select>
+            </div>
+
+            {/* Systemic Warning Signs & Symptoms */}
+            <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold uppercase tracking-wider text-foreground">
+                  Systemic Warning Signs & Symptoms (Rule-based Triage)
+                </label>
+                <span className="text-[10px] text-muted-foreground">Select all that apply</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {[
+                  { id: 'inability_to_stand', label: 'Inability to stand (Recumbent)', urgent: true },
+                  { id: 'severe_weakness', label: 'Severe weakness / Lethargy', urgent: true },
+                  { id: 'loss_of_appetite', label: 'Significant loss of appetite', urgent: false },
+                  { id: 'rapid_deterioration', label: 'Rapid acute deterioration', urgent: true },
+                  { id: 'high_fever', label: 'High fever / Pyrexia', urgent: true },
+                  { id: 'ulcerated_lesions', label: 'Ulcerated / Necrotic lesions', urgent: false }
+                ].map((s) => {
+                  const checked = selectedSymptoms.includes(s.id);
+                  return (
+                    <label
+                      key={s.id}
+                      onClick={() => toggleSymptom(s.id)}
+                      className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer select-none transition-colors ${
+                        checked
+                          ? s.urgent
+                            ? 'border-red-500 bg-red-50/50 dark:bg-red-950/20 text-red-900 dark:text-red-200'
+                            : 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-900 dark:text-emerald-200'
+                          : 'border-border bg-card hover:bg-muted/50 text-muted-foreground'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {}}
+                        className="rounded border-input text-emerald-600 focus:ring-emerald-500 h-3.5 w-3.5"
+                      />
+                      <span className="font-medium text-xs">{s.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="pt-1 flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Observed Duration:</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="365"
+                  value={durationDays}
+                  onChange={(e) => setDurationDays(e.target.value)}
+                  className="w-16 h-7 px-2 text-xs rounded border border-input bg-card text-center"
+                />
+                <span className="text-muted-foreground">days</span>
+              </div>
             </div>
 
             {/* Notes */}

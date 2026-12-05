@@ -7,7 +7,7 @@ import {
   CreateClinicalNoteInput,
   UpdateClinicalNoteInput
 } from '@vetvision/validation';
-import { ConsultationStatus, UserRole, RecordType } from '@vetvision/shared-types';
+import { ConsultationStatus, UserRole, RecordType, ScreeningPriority } from '@vetvision/shared-types';
 import { ForbiddenError, NotFoundError, BadRequestError } from '../errors.js';
 import { logger } from '../logger.js';
 
@@ -38,12 +38,13 @@ export class ConsultationService {
   /**
    * List consultations visible to the current authenticated user.
    */
-  public async listConsultations(user: AuthenticatedUser, status?: ConsultationStatus) {
+  public async listConsultations(user: AuthenticatedUser, status?: ConsultationStatus, priority?: ScreeningPriority) {
     if (user.role === UserRole.OWNER) {
       return prisma.consultation.findMany({
         where: {
           ownerId: user.id,
-          ...(status ? { status } : {})
+          ...(status ? { status } : {}),
+          ...(priority ? { priority } : {})
         },
         include: {
           animal: {
@@ -68,7 +69,8 @@ export class ConsultationService {
           scan: {
             include: {
               fileAsset: true,
-              prediction: true
+              prediction: true,
+              screeningReport: true
             }
           },
           _count: {
@@ -84,16 +86,19 @@ export class ConsultationService {
 
     if (user.role === UserRole.VETERINARIAN) {
       // Veterinarians see assigned consultations OR unassigned pending intake requests
+      const baseFilter = status
+        ? { status }
+        : {
+            OR: [
+              { veterinarianId: user.id },
+              { status: ConsultationStatus.REQUESTED, veterinarianId: null }
+            ]
+          };
+
       return prisma.consultation.findMany({
         where: {
-          ...(status
-            ? { status }
-            : {
-                OR: [
-                  { veterinarianId: user.id },
-                  { status: ConsultationStatus.REQUESTED, veterinarianId: null }
-                ]
-              })
+          ...baseFilter,
+          ...(priority ? { priority } : {})
         },
         include: {
           animal: {
@@ -128,7 +133,8 @@ export class ConsultationService {
           scan: {
             include: {
               fileAsset: true,
-              prediction: true
+              prediction: true,
+              screeningReport: true
             }
           },
           _count: {
@@ -144,7 +150,10 @@ export class ConsultationService {
 
     // ADMIN
     return prisma.consultation.findMany({
-      where: status ? { status } : undefined,
+      where: {
+        ...(status ? { status } : {}),
+        ...(priority ? { priority } : {})
+      },
       include: {
         animal: {
           select: {
@@ -173,7 +182,8 @@ export class ConsultationService {
         scan: {
           include: {
             fileAsset: true,
-            prediction: true
+            prediction: true,
+            screeningReport: true
           }
         },
         _count: {
@@ -211,7 +221,8 @@ export class ConsultationService {
               include: {
                 modelVersion: true
               }
-            }
+            },
+            screeningReport: true
           }
         },
         owner: {
@@ -318,6 +329,18 @@ export class ConsultationService {
       }
     }
 
+    // Determine initial screening priority (auto-inherit from scan screening report if linked)
+    let priority: ScreeningPriority = input.priority || ScreeningPriority.ROUTINE;
+    if (!input.priority && input.scanId) {
+      const scanWithReport = await prisma.scan.findUnique({
+        where: { id: input.scanId },
+        include: { screeningReport: true }
+      });
+      if (scanWithReport?.screeningReport?.priorityLevel) {
+        priority = scanWithReport.screeningReport.priorityLevel as unknown as ScreeningPriority;
+      }
+    }
+
     const consultation = await prisma.$transaction(async (tx) => {
       const created = await tx.consultation.create({
         data: {
@@ -328,12 +351,13 @@ export class ConsultationService {
           subject: input.subject,
           description: input.description,
           status: ConsultationStatus.REQUESTED,
+          priority: priority as any,
           scheduledAt: input.scheduledAt || null
         },
         include: {
           animal: true,
           scan: {
-            include: { fileAsset: true, prediction: true }
+            include: { fileAsset: true, prediction: true, screeningReport: true }
           }
         }
       });

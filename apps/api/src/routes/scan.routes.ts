@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { scanService } from '../services/scan.service.js';
+import { screeningReportService } from '../services/screening-report.service.js';
 import { authenticateSession } from '../middleware/auth.middleware.js';
 import { uploadSingleImage } from '../middleware/upload.middleware.js';
 import { createScanSchema } from '@vetvision/validation';
@@ -61,6 +62,31 @@ scanRouter.get('/scans/:id', async (req: Request, res: Response, next: NextFunct
     const scanId = req.params.id as string;
     const scan = await scanService.getScanById(scanId, req.user!);
     res.status(200).json({ success: true, data: { scan } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/scans/:id/report
+scanRouter.get('/scans/:id/report', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const scanId = req.params.id as string;
+    const report = await screeningReportService.getOrCreateReport(scanId, req.user!);
+    res.status(200).json({ success: true, data: { report } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/scans/:id/report/pdf
+scanRouter.get('/scans/:id/report/pdf', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const scanId = req.params.id as string;
+    const pdfBuffer = await screeningReportService.generatePdfReport(scanId, req.user!);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="VetVision-Screening-Report-${scanId.slice(0, 8)}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.status(200).send(pdfBuffer);
   } catch (error) {
     next(error);
   }

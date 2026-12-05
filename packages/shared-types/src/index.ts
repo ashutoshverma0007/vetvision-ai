@@ -96,6 +96,13 @@ export enum ConsultationStatus {
   CANCELLED = 'CANCELLED'
 }
 
+export enum ScreeningPriority {
+  ROUTINE = 'ROUTINE',
+  MODERATE = 'MODERATE',
+  HIGH = 'HIGH',
+  URGENT_REVIEW = 'URGENT_REVIEW'
+}
+
 // ==============================================================================
 // Domain Entity Interfaces
 // ==============================================================================
@@ -119,9 +126,17 @@ export interface VeterinarianProfile {
   specialization: string;
   experienceYears: number;
   clinicName?: string | null;
+  clinicAddress?: string | null;
   bio?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  serviceRadiusKm?: number;
+  isAvailable?: boolean;
+  acceptingConsultations?: boolean;
   verificationStatus: VetVerificationStatus;
+  isDemo?: boolean;
   createdAt: Date | string;
+  updatedAt?: Date | string;
   user?: UserSummary;
 }
 
@@ -246,12 +261,18 @@ export interface Scan {
   bodyPart?: string | null;
   captureTimestamp: Date | string;
   status: ScanStatus;
+  ownerSymptoms?: {
+    symptoms?: string[];
+    symptomNotes?: string;
+    durationDays?: number;
+  } | null;
   modelVersionId?: string | null;
   createdAt: Date | string;
   completedAt?: Date | string | null;
   fileAsset?: FileAsset;
   prediction?: Prediction | null;
   animal?: Animal;
+  screeningReport?: ScreeningReport | null;
 }
 
 export interface ClinicalNote {
@@ -293,6 +314,7 @@ export interface Consultation {
   subject: string;
   description: string;
   status: ConsultationStatus;
+  priority?: ScreeningPriority;
   scheduledAt?: Date | string | null;
   startedAt?: Date | string | null;
   completedAt?: Date | string | null;
@@ -305,6 +327,75 @@ export interface Consultation {
   veterinarian?: (VeterinarianProfile & { user?: UserSummary }) | UserSummary | null;
   messages?: ConsultationMessage[];
   clinicalNotes?: ClinicalNote[];
+}
+
+export interface ScreeningReport {
+  id: string;
+  reportNumber: string;
+  scanId: string;
+  animalId: string;
+  priorityLevel: ScreeningPriority;
+  priorityScore: number;
+  priorityReasons: string[];
+  ownerSymptoms?: {
+    symptoms?: string[];
+    symptomNotes?: string;
+    durationDays?: number;
+  } | null;
+  summary: string;
+  recommendedAction: string;
+  clinicalDisclaimer: string;
+  historicalComparison?: {
+    previousScansCount: number;
+    trend: string;
+    lastScanDate?: string | null;
+    lastPrediction?: string | null;
+  } | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  scan?: Scan;
+  animal?: Animal;
+}
+
+export interface NearbyClinic {
+  id: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  distanceKm: number;
+  distanceMiles: number;
+  rating?: number | null;
+  phoneNumber?: string | null;
+  website?: string | null;
+  openNow?: boolean | null;
+  directionsUrl: string;
+  source?: 'google_places' | 'demo_clinic';
+}
+
+export interface RankedVeterinarian {
+  id: string;
+  userId: string;
+  name: string;
+  email?: string;
+  phone?: string | null;
+  licenseNumber: string;
+  specialization: string;
+  experienceYears: number;
+  clinicName?: string | null;
+  clinicAddress?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  serviceRadiusKm: number;
+  distanceKm?: number | null;
+  distanceMiles?: number | null;
+  isAvailable: boolean;
+  acceptingConsultations: boolean;
+  verificationStatus: VetVerificationStatus;
+  isDemo: boolean;
+  bio?: string | null;
+  matchScore?: number;
+  matchReasons?: string[];
 }
 
 export interface AuditLog {
