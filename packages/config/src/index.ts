@@ -21,7 +21,7 @@ const envSchema = z.object({
   COOKIE_SECURE: z.coerce.boolean().default(false),
 
   // Storage
-  STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+  STORAGE_PROVIDER: z.enum(['local', 'database', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./data/storage'),
   OBJECT_STORAGE_ENDPOINT: z.string().optional().default('http://localhost:9000'),
   OBJECT_STORAGE_REGION: z.string().optional().default('us-east-1'),
@@ -36,8 +36,9 @@ const envSchema = z.object({
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().default(15000),
   AI_MODEL_CONFIDENCE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.65),
 
-  // Email
+  // Email & OTP Provider
   EMAIL_PROVIDER: z.enum(['console', 'smtp', 'sendgrid']).default('console'),
+  OTP_PROVIDER: z.enum(['auto', 'brevo', 'smtp', 'msg91']).default('auto'),
   EMAIL_FROM_ADDRESS: z.string().email().default('noreply@vetvision.ai'),
   EMAIL_FROM_NAME: z.string().default('VetVision AI'),
   SMTP_HOST: z.string().optional().default('localhost'),

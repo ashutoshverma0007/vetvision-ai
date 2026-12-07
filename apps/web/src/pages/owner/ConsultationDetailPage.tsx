@@ -772,7 +772,7 @@ export function ConsultationDetailPage() {
                 {consultation.scan.fileAsset?.id && (
                   <div className="rounded-xl overflow-hidden border border-border bg-muted/40 aspect-video relative flex items-center justify-center">
                     <img
-                      src={`/api/v1/files/${consultation.scan.fileAsset.id}/content`}
+                      src={`/api/v1/files/${consultation.scan.fileAsset.id}`}
                       alt="Attached scan"
                       className="w-full h-full object-cover"
                       onError={(e) => {

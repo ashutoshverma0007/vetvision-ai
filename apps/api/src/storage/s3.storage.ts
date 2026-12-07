@@ -1,19 +1,18 @@
 import { Readable } from 'stream';
-import crypto from 'crypto';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { StorageProvider, SaveFileInput, SaveFileResult } from './storage.interface.js';
+import { validateAndPrepareFile } from './storage.utils.js';
 import { AppError, NotFoundError } from '../errors.js';
 import { config } from '@vetvision/config';
 
 /**
- * Production S3-compatible adapter.
- * Uses standard AWS S3 / MinIO / Cloudflare R2 protocols via fetch/SDK interface.
+ * Production S3-compatible adapter (AWS S3, Cloudflare R2, MinIO, Supabase Storage).
  */
 export class S3StorageAdapter implements StorageProvider {
-  private endpoint: string;
+  private client: S3Client;
   private bucket: string;
 
   constructor() {
-    this.endpoint = config.OBJECT_STORAGE_ENDPOINT || '';
     this.bucket = config.OBJECT_STORAGE_BUCKET || 'vetvision-assets';
 
     if (!config.OBJECT_STORAGE_ACCESS_KEY || !config.OBJECT_STORAGE_SECRET_KEY) {
@@ -21,18 +20,37 @@ export class S3StorageAdapter implements StorageProvider {
         throw new AppError('S3 Storage credentials missing in production environment', 500, 'STORAGE_CONFIG_ERROR');
       }
     }
+
+    this.client = new S3Client({
+      region: config.OBJECT_STORAGE_REGION || 'us-east-1',
+      endpoint: config.OBJECT_STORAGE_ENDPOINT || undefined,
+      forcePathStyle: config.OBJECT_STORAGE_FORCE_PATH_STYLE,
+      credentials: {
+        accessKeyId: config.OBJECT_STORAGE_ACCESS_KEY || '',
+        secretAccessKey: config.OBJECT_STORAGE_SECRET_KEY || ''
+      }
+    });
+  }
+
+  private ensureConfigured(): void {
+    if (!config.OBJECT_STORAGE_ACCESS_KEY || !config.OBJECT_STORAGE_SECRET_KEY) {
+      throw new AppError('S3StorageAdapter requires OBJECT_STORAGE_ACCESS_KEY and OBJECT_STORAGE_SECRET_KEY', 500);
+    }
   }
 
   public async saveFile(input: SaveFileInput): Promise<SaveFileResult> {
-    const checksum = crypto.createHash('sha256').update(input.buffer).digest('hex');
-    const ext = input.mimeType === 'image/png' ? '.png' : input.mimeType === 'image/webp' ? '.webp' : '.jpg';
-    const storageKey = `${crypto.randomUUID()}${ext}`;
+    this.ensureConfigured();
+    const { checksum, storageKey } = validateAndPrepareFile(input.buffer, input.mimeType);
 
-    // When S3 credentials are configured, putObject is executed.
-    // In local testing without S3 endpoint, report configuration requirement.
-    if (!config.OBJECT_STORAGE_ACCESS_KEY) {
-      throw new AppError('S3StorageAdapter requires OBJECT_STORAGE_ACCESS_KEY and OBJECT_STORAGE_SECRET_KEY', 500);
-    }
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: storageKey,
+        Body: input.buffer,
+        ContentType: input.mimeType,
+        Metadata: { sha256: checksum }
+      })
+    );
 
     return {
       storageKey,
@@ -43,14 +61,34 @@ export class S3StorageAdapter implements StorageProvider {
   }
 
   public async getFileStream(storageKey: string): Promise<Readable> {
-    throw new NotFoundError(`S3 stream for key ${storageKey} requires live cloud bucket connection.`);
+    this.ensureConfigured();
+    try {
+      const response = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: storageKey })
+      );
+      if (!response.Body) {
+        throw new NotFoundError('Requested S3 storage asset body is empty');
+      }
+      return response.Body as Readable;
+    } catch (err: any) {
+      if (err instanceof NotFoundError) throw err;
+      throw new NotFoundError(`Unable to retrieve S3 storage asset: ${storageKey}`);
+    }
   }
 
   public async getFileBuffer(storageKey: string): Promise<Buffer> {
-    throw new NotFoundError(`S3 buffer for key ${storageKey} requires live cloud bucket connection.`);
+    const stream = await this.getFileStream(storageKey);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
   }
 
   public async deleteFile(storageKey: string): Promise<void> {
-    // Delete object from S3
+    this.ensureConfigured();
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey })
+    );
   }
 }

@@ -12,11 +12,13 @@ export interface SendEmailOtpResult {
   success: boolean;
   providerMessage?: string;
   requestId?: string;
+  otpHash?: string;
 }
 
 export interface VerifyEmailOtpParams {
   email: string;
   otp: string;
+  otpHash?: string | null;
 }
 
 export interface VerifyEmailOtpResult {

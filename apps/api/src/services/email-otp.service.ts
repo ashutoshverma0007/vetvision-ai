@@ -16,12 +16,27 @@ import {
 import { logger } from '../logger.js';
 import { EmailOtpProvider } from './otp/email-otp-provider.interface.js';
 import { msg91EmailOtpProvider } from './otp/msg91-email-otp.provider.js';
+import { brevoSmtpEmailOtpProvider } from './otp/brevo-smtp-email-otp.provider.js';
 import { authService } from './auth.service.js';
+
+function resolveDefaultOtpProvider(): EmailOtpProvider {
+  const mode = (process.env.OTP_PROVIDER || config.OTP_PROVIDER || 'auto').toLowerCase();
+  if (mode === 'brevo' || mode === 'smtp') {
+    return brevoSmtpEmailOtpProvider;
+  }
+  if (mode === 'msg91') {
+    return msg91EmailOtpProvider;
+  }
+  if (brevoSmtpEmailOtpProvider.isConfigured()) {
+    return brevoSmtpEmailOtpProvider;
+  }
+  return msg91EmailOtpProvider;
+}
 
 export class EmailOtpService {
   private provider: EmailOtpProvider;
 
-  constructor(provider: EmailOtpProvider = msg91EmailOtpProvider) {
+  constructor(provider: EmailOtpProvider = resolveDefaultOtpProvider()) {
     this.provider = provider;
   }
 
@@ -97,7 +112,7 @@ export class EmailOtpService {
 
     // 6. Call the configured Email OTP Provider FIRST
     // If the provider fails (or is unconfigured), this fails closed before modifying pending state
-    await this.provider.sendOtp({
+    const sendResult = await this.provider.sendOtp({
       email: normalizedEmail,
       otpExpiryMinutes: expiryMinutes
     });
@@ -110,6 +125,7 @@ export class EmailOtpService {
         firstName: input.firstName.trim(),
         lastName: input.lastName.trim(),
         passwordHash,
+        otpHash: sendResult.otpHash || null,
         phone: input.phone?.trim() || null,
         role: input.role,
         veterinarianData: veterinarianData || undefined,
@@ -121,6 +137,7 @@ export class EmailOtpService {
         firstName: input.firstName.trim(),
         lastName: input.lastName.trim(),
         passwordHash,
+        otpHash: sendResult.otpHash || null,
         phone: input.phone?.trim() || null,
         role: input.role,
         veterinarianData: veterinarianData || undefined,
@@ -199,7 +216,8 @@ export class EmailOtpService {
     // 4. Verify OTP with Provider
     const verifyResult = await this.provider.verifyOtp({
       email: normalizedEmail,
-      otp: cleanOtp
+      otp: cleanOtp,
+      otpHash: pending.otpHash
     });
 
     if (!verifyResult.success) {
@@ -340,7 +358,7 @@ export class EmailOtpService {
     }
 
     // Call provider resend
-    await this.provider.resendOtp({ email: normalizedEmail });
+    const resendResult = await this.provider.resendOtp({ email: normalizedEmail });
 
     const expiryMinutes = config.OTP_EXPIRY_MINUTES || 10;
     const newExpiresAt = new Date(now.getTime() + expiryMinutes * 60 * 1000);
@@ -348,6 +366,7 @@ export class EmailOtpService {
     await prisma.pendingRegistration.update({
       where: { id: pending.id },
       data: {
+        ...(resendResult.otpHash ? { otpHash: resendResult.otpHash } : {}),
         lastSentAt: now,
         expiresAt: newExpiresAt
       }

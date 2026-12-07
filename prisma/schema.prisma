@@ -156,6 +156,7 @@ model PendingRegistration {
   firstName        String    @map("first_name")
   lastName         String    @map("last_name")
   passwordHash     String    @map("password_hash")
+  otpHash          String?   @map("otp_hash")
   phone            String?
   role             UserRole  @default(OWNER)
   veterinarianData Json?     @map("veterinarian_data")
@@ -233,6 +234,16 @@ model FileAsset {
   @@index([ownerId])
   @@index([storageKey])
   @@map("file_assets")
+}
+
+model FileBlob {
+  id         String   @id @default(uuid())
+  storageKey String   @unique @map("storage_key")
+  content    Bytes
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([storageKey])
+  @@map("file_blobs")
 }
 
 model Animal {

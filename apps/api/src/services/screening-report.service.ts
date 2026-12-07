@@ -11,7 +11,6 @@ import {
 } from '@vetvision/shared-types';
 import { ForbiddenError, NotFoundError } from '../errors.js';
 import { logger } from '../logger.js';
-import fs from 'fs';
 
 export class ScreeningReportService {
   /**
@@ -197,6 +196,16 @@ export class ScreeningReportService {
     const reportData = await this.getOrCreateReport(scanId, user);
     const { scan, animal } = reportData;
 
+    // Preload image buffer from active storage backend (local, database, or S3)
+    let scanImageBuffer: Buffer | null = null;
+    if (scan.fileAsset?.storageKey) {
+      try {
+        scanImageBuffer = await storage.getFileBuffer(scan.fileAsset.storageKey);
+      } catch {
+        scanImageBuffer = null;
+      }
+    }
+
     return new Promise<Buffer>((resolve, reject) => {
       try {
         const doc = new PDFDocument({
@@ -331,21 +340,17 @@ export class ScreeningReportService {
         currentY += 95;
 
         // ---------------------------------------------------------------------
-        // Embedded Diagnostic Image (if accessible on disk)
+        // Embedded Diagnostic Image (works across local, database, or S3 storage)
         // ---------------------------------------------------------------------
         let imageDrawn = false;
-        try {
-          const absolutePath = storage.getAbsolutePath
-            ? storage.getAbsolutePath(scan.fileAsset.storageKey)
-            : scan.fileAsset.storageKey;
-
-          if (fs.existsSync(absolutePath)) {
+        if (scanImageBuffer) {
+          try {
             // Draw thumbnail image on the left, triage reasons on the right
-            doc.image(absolutePath, 36, currentY, { width: 140, height: 110, fit: [140, 110] });
+            doc.image(scanImageBuffer, 36, currentY, { width: 140, height: 110, fit: [140, 110] });
             imageDrawn = true;
+          } catch {
+            imageDrawn = false;
           }
-        } catch {
-          imageDrawn = false;
         }
 
         const detailsLeft = imageDrawn ? 190 : 36;

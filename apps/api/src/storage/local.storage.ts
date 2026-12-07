@@ -1,8 +1,9 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import crypto from 'crypto';
 import { Readable } from 'stream';
 import { StorageProvider, SaveFileInput, SaveFileResult } from './storage.interface.js';
+import { validateAndPrepareFile } from './storage.utils.js';
 import { BadRequestError, NotFoundError } from '../errors.js';
 import { config } from '@vetvision/config';
 
@@ -10,54 +11,24 @@ export class LocalStorageAdapter implements StorageProvider {
   private baseDir: string;
 
   constructor(customDir?: string) {
-    this.baseDir = path.resolve(customDir || config.STORAGE_LOCAL_DIR);
-    if (!fs.existsSync(this.baseDir)) {
-      fs.mkdirSync(this.baseDir, { recursive: true });
+    const preferred = path.resolve(customDir || config.STORAGE_LOCAL_DIR);
+    try {
+      if (!fs.existsSync(preferred)) {
+        fs.mkdirSync(preferred, { recursive: true });
+      }
+      this.baseDir = preferred;
+    } catch {
+      // Read-only container filesystems (e.g. serverless) fall back safely to OS temp directory
+      const fallback = path.join(os.tmpdir(), 'vetvision-storage');
+      if (!fs.existsSync(fallback)) {
+        fs.mkdirSync(fallback, { recursive: true });
+      }
+      this.baseDir = fallback;
     }
-  }
-
-  private validateMagicBytes(buffer: Buffer, mimeType: string): string {
-    if (buffer.length < 12) {
-      throw new BadRequestError('File buffer too small to determine format');
-    }
-
-    // JPEG: FF D8 FF
-    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-      return '.jpg';
-    }
-
-    // PNG: 89 50 4E 47 0D 0A 1A 0A
-    if (
-      buffer[0] === 0x89 &&
-      buffer[1] === 0x50 &&
-      buffer[2] === 0x4e &&
-      buffer[3] === 0x47 &&
-      buffer[4] === 0x0d &&
-      buffer[5] === 0x0a &&
-      buffer[6] === 0x1a &&
-      buffer[7] === 0x0a
-    ) {
-      return '.png';
-    }
-
-    // WEBP: RIFF .... WEBP
-    const isRiff = buffer.toString('ascii', 0, 4) === 'RIFF';
-    const isWebp = buffer.toString('ascii', 8, 12) === 'WEBP';
-    if (isRiff && isWebp) {
-      return '.webp';
-    }
-
-    throw new BadRequestError(`File header does not match accepted image types (JPEG, PNG, WEBP). Detected: ${mimeType}`);
   }
 
   public async saveFile(input: SaveFileInput): Promise<SaveFileResult> {
-    const extension = this.validateMagicBytes(input.buffer, input.mimeType);
-
-    // Compute SHA-256 Checksum
-    const checksum = crypto.createHash('sha256').update(input.buffer).digest('hex');
-
-    // Generate isolated random storage key (UUID + extension)
-    const storageKey = `${crypto.randomUUID()}${extension}`;
+    const { checksum, storageKey } = validateAndPrepareFile(input.buffer, input.mimeType);
     const targetPath = this.resolvePath(storageKey);
 
     await fs.promises.writeFile(targetPath, input.buffer);

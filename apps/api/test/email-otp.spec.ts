@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { prisma } from '../src/prisma.js';
 import { emailOtpService } from '../src/services/email-otp.service.js';
 import { msg91EmailOtpProvider, Msg91EmailOtpProvider } from '../src/services/otp/msg91-email-otp.provider.js';
+import { BrevoSmtpEmailOtpProvider } from '../src/services/otp/brevo-smtp-email-otp.provider.js';
 import {
   EmailOtpProvider,
   SendEmailOtpParams,
@@ -425,5 +426,35 @@ describe('Email OTP Registration Flow & Guardrails', () => {
     // Verify there is no 'otp' or 'code' field stored in the record
     expect((pending as any).otp).toBeUndefined();
     expect((pending as any).code).toBeUndefined();
+  });
+
+  it('11. BrevoSmtpEmailOtpProvider fails closed when unconfigured and verifies HMAC-SHA256 digests safely', async () => {
+    const brevo = new BrevoSmtpEmailOtpProvider();
+
+    // Without SMTP_USER/SMTP_PASS set in test environment, must fail closed
+    if (!brevo.isConfigured()) {
+      await expect(brevo.sendOtp({ email: 'test@vetvision.ai' })).rejects.toThrow(
+        /not configured/i
+      );
+    }
+
+    // Verify HMAC-SHA256 verification matches exact email + code and rejects wrong codes
+    const digest = brevo.hashOtp('Test@VetVision.ai', '482913');
+    expect(digest).not.toContain('482913');
+    expect(digest).toHaveLength(64);
+
+    const valid = await brevo.verifyOtp({
+      email: 'test@vetvision.ai',
+      otp: '482913',
+      otpHash: digest
+    });
+    expect(valid.success).toBe(true);
+
+    const invalid = await brevo.verifyOtp({
+      email: 'test@vetvision.ai',
+      otp: '000000',
+      otpHash: digest
+    });
+    expect(invalid.success).toBe(false);
   });
 });

@@ -87,7 +87,7 @@ export function RegisterPage() {
       if (err.code === 'CONFIGURATION_REQUIRED') {
         setIsConfigRequired(true);
         setError(
-          'Email OTP delivery is not yet configured on this development server (missing MSG91 credentials in .env).'
+          'Email OTP delivery is not yet configured on this server (missing Brevo SMTP or MSG91 credentials in .env).'
         );
       } else {
         setError(err.message || 'Registration failed. Please check your details and try again.');
@@ -132,7 +132,7 @@ export function RegisterPage() {
                   Development Environment Note
                 </p>
                 <p className="leading-relaxed">
-                  Real email delivery requires <code>MSG91_AUTH_KEY</code> and <code>MSG91_EMAIL_TEMPLATE_ID</code> in <code>.env</code>. You can sign in immediately using pre-seeded accounts:
+                  Real email delivery requires Brevo SMTP credentials (<code>SMTP_HOST</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code>) or MSG91 settings in <code>.env</code>. You can sign in immediately using pre-seeded accounts:
                 </p>
                 <div className="flex gap-2 pt-1">
                   <Link
