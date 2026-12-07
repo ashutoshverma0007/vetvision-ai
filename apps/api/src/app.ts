@@ -24,6 +24,9 @@ import { userRouter } from './routes/user.routes.js';
 export function createApp() {
   const app = express();
 
+  // Trust Vercel / reverse-proxy headers (X-Forwarded-For, X-Forwarded-Proto)
+  app.set('trust proxy', 1);
+
   // 1. Security Headers via Helmet
   app.use(
     helmet({

@@ -1,8 +1,8 @@
 // ==============================================================================
 // VetVision AI Email OTP Service (Pending Registrations & Verification Flow)
 // ==============================================================================
-import * as argon2 from 'argon2';
 import { prisma } from '../prisma.js';
+import { hashPassword } from '../utils/password.js';
 import { config } from '@vetvision/config';
 import { RegisterInput } from '@vetvision/validation';
 import { UserRole, VetVerificationStatus } from '@vetvision/shared-types';
@@ -67,13 +67,8 @@ export class EmailOtpService {
       throw new ConflictError('An account with this email address already exists');
     }
 
-    // 3. Hash password using Argon2id for secure storage in pending state
-    const passwordHash = await argon2.hash(input.password, {
-      type: argon2.argon2id,
-      memoryCost: 65536,
-      timeCost: 3,
-      parallelism: 4
-    });
+    // 3. Hash password using Argon2id (with scrypt serverless fallback)
+    const passwordHash = await hashPassword(input.password);
 
     const now = new Date();
     const cooldownSeconds = config.OTP_RESEND_COOLDOWN_SECONDS || 60;

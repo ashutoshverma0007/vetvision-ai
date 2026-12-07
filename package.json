@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:ai": "python -m pytest services/ai/tests",
     "db:local": "node scripts/start-local-db.mjs",
+    "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts"

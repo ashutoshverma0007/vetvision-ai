@@ -1,8 +1,29 @@
+import express, { Express } from 'express';
 import { createApp } from './app.js';
 import { config } from '@vetvision/config';
 import { logger } from './logger.js';
 
-export const app = createApp();
+let initializedApp: Express;
+
+try {
+  initializedApp = createApp();
+} catch (error) {
+  const errMsg = error instanceof Error ? error.message : 'Unknown initialization error';
+  console.error('CRITICAL: Failed to initialize VetVision AI Express app:', error);
+  const fallbackApp = express();
+  fallbackApp.use((_req, res) => {
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'API_INIT_FAILED',
+        message: `Server initialization failed: ${errMsg}`
+      }
+    });
+  });
+  initializedApp = fallbackApp;
+}
+
+export const app = initializedApp;
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = app;
